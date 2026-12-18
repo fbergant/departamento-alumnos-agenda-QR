@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agenda Educativa 2026 — Departamento de Alumnos</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #0ea5e9;
+      --accent-soft: rgba(14, 165, 233, 0.16);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --border: rgba(255, 255, 255, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 28px;
+      gap: 22px;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0284c7, #0f172a);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    header h1 {
+      font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+    }
+
+    header p {
+      color: var(--muted);
+      margin-top: 6px;
+      font-size: 1rem;
+    }
+
+    .badge {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: #7dd3fc;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      white-space: nowrap;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 6px solid var(--accent);
+      border-radius: 16px;
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .item-title {
+      font-size: clamp(1.15rem, 2.4vw, 1.55rem);
+      font-weight: 700;
+    }
+
+    .item-meta {
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.45;
+      white-space: pre-line;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 0.95rem;
+      text-align: center;
+      padding: 24px;
+    }
+
+    footer {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .footer-text h2 {
+      font-size: 1.15rem;
+      margin-bottom: 4px;
+    }
+
+    .footer-text p {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .qr-box {
+      background: #ffffff;
+      padding: 8px;
+      border-radius: 12px;
+      width: 112px;
+      height: 112px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="board-title">AGENDA EDUCATIVA 2026</h1>
+      <p id="board-subtitle">Departamento de Alumnos</p>
+    </div>
+    <div class="badge" id="sync-status">Actualizando...</div>
+  </header>
+
+  <main id="agenda-list">
+    <div class="status">Cargando información desde la planilla...</div>
+  </main>
+
+  <footer>
+    <div class="footer-text">
+      <h2>Escaneá el código QR</h2>
+      <p>Accedé a la información actualizada desde tu teléfono.</p>
+    </div>
+    <div class="qr-box">
+      <img id="qr-img" alt="Código QR de la agenda" />
+    </div>
+  </footer>
+
+  <script>
+    const SHEET_CSV_URL =
+      "https://docs.google.com/spreadsheets/d/e/2PACX-1vT9JN3FeT2_Uu5ZQ1J6DiLyNusd2IFr6Oq7MHhsrjPBg4mRb6kSCk48whKYUI7DKoMlV58kY3MuBbB5/pub?gid=0&single=true&output=csv";
+
+    const REFRESH_MS = 60000;
+
+    function setQR() {
+      const targetUrl = window.location.href;
+      const qrApi =
+        "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=" +
+        encodeURIComponent(targetUrl);
+      document.getElementById("qr-img").src = qrApi;
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let val = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"' && inQuotes && next === '"') {
+          val += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === "," && !inQuotes) {
+          row.push(val.trim());
+          val = "";
+        } else if ((ch === "\n" || ch === "\r") && !inQuotes) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(val.trim());
+          if (row.some((c) => c !== "")) rows.push(row);
+          row = [];
+          val = "";
+        } else {
+          val += ch;
+        }
+      }
+      if (val.length || row.length) {
+        row.push(val.trim());
+        if (row.some((c) => c !== "")) rows.push(row);
+      }
+      return rows;
+    }
+
+    function renderRows(rows) {
+      const container = document.getElementById("agenda-list");
+      container.innerHTML = "";
+
+      if (!rows.length) {
+        container.innerHTML = '<div class="status">No hay avisos cargados todavía.</div>';
+        return;
+      }
+
+      const dataRows = rows.slice(1);
+      const validRows = dataRows.filter((r) => r.some((cell) => cell !== ""));
+
+      if (!validRows.length) {
+        container.innerHTML = '<div class="status">Sin novedades por el momento.</div>';
+        return;
+      }
+
+      for (const r of validRows) {
+        const title = r[0] || "Aviso";
+        const details = r.slice(1).filter(Boolean).join(" · ");
+
+        const card = document.createElement("article");
+        card.className = "item";
+
+        const h = document.createElement("div");
+        h.className = "item-title";
+        h.textContent = title;
+        card.appendChild(h);
+
+        if (details) {
+          const d = document.createElement("div");
+          d.className = "item-meta";
+          d.textContent = details;
+          card.appendChild(d);
+        }
+
+        container.appendChild(card);
+      }
+    }
+
+    async function loadAgenda() {
+      const statusEl = document.getElementById("sync-status");
+      try {
+        const sep = SHEET_CSV_URL.includes("?") ? "&" : "?";
+        const url = `${SHEET_CSV_URL}${sep}_t=${Date.now()}`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("Error al leer CSV");
+        const csvText = await res.text();
+        const rows = parseCSV(csvText);
+        renderRows(rows);
+
+        const hora = new Date().toLocaleTimeString("es-AR", {
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        statusEl.textContent = `Actualizado ${hora}`;
+      } catch (err) {
+        statusEl.textContent = "Sin conexión al CSV";
+        document.getElementById("agenda-list").innerHTML =
+          '<div class="status">No se pudo cargar la planilla. Verificá que Hoja 1 siga publicada como CSV.</div>';
+      }
+    }
+
+    setQR();
+    loadAgenda();
+    setInterval(loadAgenda, REFRESH_MS);
+  </script>
+</body>
+</html>
